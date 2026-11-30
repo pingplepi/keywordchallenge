@@ -62,6 +62,10 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     $('metricMarket').textContent=num(data.total);$('metricJoined').textContent=num(data.joined);
     $('metricTop3').textContent=num(data.top3);$('metricNear').textContent=num(data.near);
     $('metricMarketNote').textContent=`${data.field||'모든 분야'} · 전 분야 ${num(data.total_all)}개`;
+    const locked=data.locked===true;
+    $('strategyContent').classList.toggle('plan-locked',locked);
+    $('strategyContent').querySelectorAll('[data-filter]').forEach(b=>b.disabled=locked);
+    if(locked){$('strategyDetails').open=false;return;}
     remember(data.attacks);remember(data.demand);
     $('strategyAttacks').innerHTML=data.attacks.length?table(['우선','키챌명','분야','참여자','월 검색량','내 순위','공략 이유'],data.attacks.map((row,i)=>{
       const reasons=[row.current_rank<=6?`TOP3까지 ${row.current_rank-3}계단`:'TOP10 진입 · 순위 개선 후보'];
@@ -81,12 +85,12 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     loading.textContent=hadData?'대시보드를 갱신하는 중입니다…':'대시보드를 불러오는 중입니다…';
     loading.hidden=false;$('strategyContent').setAttribute('aria-busy','true');
     $('strategyError').hidden=true;$('strategyRefresh').disabled=true;
-    void opportunities.load($('strategyField').value);
+
     try{
       const {data:response,error}=await client.rpc('keychallenge_strategy',{p_influencer_id:id,p_field:$('strategyField').value});
       if(v!==version)return;if(error)throw error;
       loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');
-      data=response;render();$('detailField').value=data.field;page=1;
+      data=response;render();if(!data.locked)void opportunities.load(data.field);$('detailField').value=data.field;page=1;
       if($('strategyDetails').open)await search();
     }catch(error){if(v===version){
       loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');

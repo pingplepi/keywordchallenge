@@ -210,3 +210,20 @@ label, .work-filters label, .detail-filters label, .catalog-filters label,
   .signup-email-dialog { padding: 28px 20px; }
   .signup-email-dialog h2 { font-size: 22px; }
 }
+
+.plan-locked .strategy-panel > :not(.section-heading):not(summary),
+.plan-locked .strategy-panel .section-heading > :not(:first-child),
+.plan-locked .strategy-details { display:none; }
+.plan-locked .strategy-panel::after,
+.premium-preview::after {
+  content:"🔒  유료 등급에서 이용할 수 있어요";
+  display:grid;
+  place-items:center;
+  height:6rem;
+  margin-top:1rem;
+  border-radius:12px;
+  color:#51466d;
+  font-weight:700;
+  background:linear-gradient(90deg,transparent,#faf8ff 35% 65%,transparent),
+    repeating-linear-gradient(0deg,#fbfaff 0 14px,#eae6f5 18px,#fbfaff 24px);
+}

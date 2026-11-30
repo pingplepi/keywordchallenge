@@ -88,7 +88,7 @@ function scheduleVolumePoll(){stopVolumePoll();if(!visible||document.hidden||!da
     if (loading) { reloadAfter = true; return; }
     const g = generation, version=++readVersion;
     stopVolumePoll();pollAttempts=0;
-    if(refreshOpportunities)void opportunities.load();
+
     loading = true; reloadAfter = false;
     root.querySelector('[data-discovery-action="refresh"]').disabled = true;
     $('discoveryStatus').textContent = '선택한 분야의 추천 키워드를 불러오는 중…';
@@ -97,7 +97,16 @@ function scheduleVolumePoll(){stopVolumePoll();if(!visible||document.hidden||!da
       const result = await client.rpc('keychallenge_blogger_discovery_fresh_for_field',{p_field:field,p_enqueue:true});
       if (g !== generation) return;
       if (result.error) throw result.error;
-      data = result.data; loadedAt = Date.now(); render(); void loadAttackRanking(g); scheduleVolumePoll();
+      data = result.data; loadedAt = Date.now();
+      if(data.locked){
+        $('discoveryProfile').textContent=settings?.blog_id||'블로그';
+        $('discoveryBaseline').textContent='';
+        $('discoveryOverview').innerHTML='<div class="strategy-stats">'+metric('보관 중인 글감',data.saved_count,'보관함에서 확인','#savedKeywordsView')+'</div>';
+        $('discoveryBody').innerHTML=['오늘의 키워드 공략','오늘의 추천 키워드','검색량 높은 미참여'].map(title=>'<section class="panel work-panel premium-preview"><h2>'+title+'</h2></section>').join('');
+        $('discoveryStatus').textContent='';return;
+      }
+      if(refreshOpportunities)void opportunities.load();
+      render(); void loadAttackRanking(g); scheduleVolumePoll();
       $('discoveryStatus').textContent = '';
     } catch (error) {
       if (g !== generation) return;

@@ -179,6 +179,7 @@ export function createTopicDiscovery(client,{root,onSaved=()=>{}}){
   titleInput.addEventListener('compositionend',analyzeDraft);
   titleInput.addEventListener('keydown',event=>{if(!event.isComposing&&event.key==='Enter')analyzeDraft();});
   const panels={personal:personalPanel,opportunity:opportunityPanel,topic:panel,combo:comboPanel,direct:directPanel,draft};
+  let paid=false;
   function sync(){
     const mode=settings?.mode==='blogger'?'blogger':'influencer';
     for(const view of recommendationViews.values()){
@@ -186,12 +187,13 @@ export function createTopicDiscovery(client,{root,onSaved=()=>{}}){
       if(view.personalRoot.parentElement!==personalPanel)personalPanel.append(view.personalRoot);
       const selected=!!user&&view.mode===mode;
       view.root.hidden=!selected;view.personalRoot.hidden=!selected;
-      view.activate(selected&&visible?tab:null);
+      view.activate(selected&&visible&&paid?tab:null);
     }
   }
   discoveryHost={sync};
   function choose(value,focus=false){
     if(!methods.some(([id])=>id===value))return;
+    if(!paid && !['direct','draft'].includes(value)) value='direct';
     tab=value;for(const [id,,button] of methods){const selected=id===tab;panels[id].hidden=!selected;const b=nav.querySelector('#'+button);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;if(selected&&focus)b.focus();}sync();
   }
   nav.addEventListener('click',e=>{const b=e.target.closest('[data-discovery-tab]');if(b)choose(b.dataset.discoveryTab);});
@@ -235,7 +237,18 @@ export function createTopicDiscovery(client,{root,onSaved=()=>{}}){
     finally{if(g===epoch&&v===sequence)$('[data-topic-submit]').disabled=false;}
   });
   panel.addEventListener('click',async e=>{const b=e.target.closest('[data-topic-save]');if(!b||b.disabled||!user)return;const row=all.find(r=>r.keyword_key===b.dataset.topicSave);if(!row)return;const g=epoch;b.disabled=true;try{const result=await client.rpc('keychallenge_save_blog_keyword',{p_keyword:row.keyword});if(g!==epoch)return;if(result.error)throw result.error;saved.add(row.keyword_key);render();onSaved();}catch(error){if(g===epoch){b.disabled=false;$('[data-topic-status]').textContent=error.message||'보관하지 못했습니다.';}}});
-  return {direct:()=>choose('direct'),show(page){visible=page==='keywordSearchView';sync();},setContext(next,nextSettings){clearDraft();titleInput.value='';epoch++;sequence++;controller?.abort();comboRequest++;comboController?.abort();comboLoading=false;comboTitle.value='';comboOptions=[];comboSelected.clear();comboResults.replaceChildren();comboStatus.textContent='';renderComboSeeds();user=next;settings=nextSettings;all=[];titles=[];postCount=0;saved.clear();$('[data-topic-result]').hidden=true;$('[data-topic-submit]').disabled=false;$('[data-topic-status]').textContent='주제를 선택한 뒤 버튼을 눌러 주세요.';$('[data-topic-field]').value=Object.hasOwn(topics,normalizeInterestField(settings?.interest))?normalizeInterestField(settings.interest):'여행';$('[data-topic-seeds]').value='';seeds();choose('personal');}};
+  return {direct:()=>choose('direct'),show(page){visible=page==='keywordSearchView';sync();},setContext(next,nextSettings){clearDraft();titleInput.value='';epoch++;sequence++;controller?.abort();comboRequest++;comboController?.abort();comboLoading=false;comboTitle.value='';comboOptions=[];comboSelected.clear();comboResults.replaceChildren();comboStatus.textContent='';renderComboSeeds();user=next;settings=nextSettings;all=[];titles=[];postCount=0;saved.clear();$('[data-topic-result]').hidden=true;$('[data-topic-submit]').disabled=false;$('[data-topic-status]').textContent='주제를 선택한 뒤 버튼을 눌러 주세요.';$('[data-topic-field]').value=Object.hasOwn(topics,normalizeInterestField(settings?.interest))?normalizeInterestField(settings.interest):'여행';$('[data-topic-seeds]').value='';seeds();
+    paid=false;
+    const updateTabs=()=>{for(const [id,label,button] of methods){
+      const b=nav.querySelector('#'+button), locked=!paid&&!['direct','draft'].includes(id);
+      b.disabled=locked;b.textContent=locked?'🔒 '+label:label;
+    }};
+    updateTabs();choose('direct');
+    const requestEpoch=epoch;
+    if(next) void client.rpc('keyon_paid_access').then(({data})=>{
+      if(epoch!==requestEpoch)return;
+      paid=data===true;updateTabs();
+    });}};
 }
 export function createPersonalKeywords(client,{root,onSaved=()=>{}}){
   let user=null,profile=null,epoch=0,request=0,data=null,loading=false,loadedAt=0,seenKeys=[],previousBatches=[],viewingPrevious=false,savingKey=null,pendingRefill=null;const saved=new Set();
