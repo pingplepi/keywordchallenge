@@ -88,6 +88,11 @@ export function createKeywordOpportunities(client, {remember=()=>{},onDetail,onS
       remember([...rows.values()]);message(options.notice||'');
     } catch(error) {
       if(g!==context||v!==request)return;
+      if(error.code==='42501'){
+        data=null;rows.clear();retryTarget=null;
+        message(error.message,true);
+        return;
+      }
       data=old.data;active=old.active;field=old.field;hideSaved=old.hideSaved;pages=old.pages;
       message((options.notice?'보관은 완료했지만 다음 후보를 불러오지 못했습니다. ':'추천을 불러오지 못했습니다. ')+(data?'이전 목록을 유지합니다. ':'')+'다시 불러오기를 눌러 주세요.',true);
     } finally {
