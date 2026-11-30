@@ -4,3 +4,27 @@
 /* Admin activity and manual billing ledger */
 .member-record-section{border-top:1px solid #ebe5f1;margin-top:26px;padding-top:20px}.member-record-section h3{font-size:16px;margin:0}.member-record-section .work-section-title{align-items:center}.member-record-section details{margin-top:12px;color:#786d83;font-size:12px}.member-record-section summary{cursor:pointer;font-weight:700}.member-session-list{padding-left:20px;line-height:2;color:#777b88}.member-payment-row{border:1px solid #eee8f4;border-radius:12px;padding:16px;margin:12px 0}.member-payment-row>div>strong{display:block;font-size:14px}.member-payment-row small{display:block;color:var(--muted);margin-top:5px}.member-payment-row p{font-size:12px;color:#777b88;white-space:pre-wrap}.member-refund-form,.member-payment-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin-top:16px}.member-refund-form label,.member-payment-form label{font-size:11px}.member-refund-form button,.member-payment-form button,.member-payment-form .message{align-self:start}.member-payment-add{padding:14px;border:1px solid #eee8f4;border-radius:12px}.member-payment-add>summary{padding:4px}.footer-legal{display:flex;gap:12px;margin-left:auto;font-size:12px}.footer-legal a{color:var(--muted);text-decoration:none}.footer-legal a:hover{color:var(--accent-dark)}
 @media(max-width:700px){.member-refund-form,.member-payment-form{grid-template-columns:1fr}.footer-legal{margin-left:0;width:100%}}
+
+.member-plan-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+}
+.member-limit-form {
+  min-width: 0;
+  padding: 16px;
+}
+.member-limit-form label:has(input[type="number"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: 4px 8px;
+}
+.member-limit-form input[type="number"],
+.member-limit-form input[name="reason"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.member-limit-form label small {
+  grid-column: 1 / -1;
+}
