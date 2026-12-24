@@ -76,13 +76,13 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
     }).join('');
     return `<div class="analysis-title-challenges"><strong>확인할 키챌 ${review.length}개</strong>${review.length ? `<p class="analysis-review-line">${badges(review)}</p>` : ''}${same.length ? `<details><summary>이 글로 참여 확인 · ${same.length}개</summary><p>${list(same)}</p></details>` : ''}</div>`;
   }
-  function row(item,connected){
+  function row(item,connected,preview=false){
     const status=item.check_status;
     const label=status==='pending'?(connected?'검색 대기':'검색 API 연결 대기'):labels[status];
     const url=`https://blog.naver.com/${encodeURIComponent(item.blog_id)}/${encodeURIComponent(item.post_id)}`;
     const evidence=(item.evidence||[]).map(e=>`<li><strong>${esc(e.query)}</strong><span>정확도순 최대 ${num(e.limit)}개 · 반환 ${num(e.returned)}개 · ${e.matched?'글 주소 일치':'글 주소 미확인'}</span></li>`).join('');
     const changed=status!=='error'&&item.previous_result&&item.previous_result!==item.last_result;
-    return `<article class="analysis-post"><div class="analysis-post-heading"><div><a class="analysis-post-title" href="${url}" target="_blank" rel="noopener noreferrer">${esc(item.title)} ↗</a><p class="muted small">발행 ${esc(date(item.published_at))} · 첫 수집 ${esc(stamp(item.first_seen_at))}</p></div><span class="analysis-state ${status}">${esc(label)}</span></div>${titleChallenges(item.challenges || [])}${bodyMetrics(item)}${changed?`<p class="analysis-change">이전 ${esc(labels[item.previous_result])} → 현재 ${esc(labels[item.last_result])}</p>`:''}${item.check_error?`<p class="message error">${esc(item.check_error)}</p>`:''}<details><summary>${item.checked_at?`확인 기록 · ${esc(stamp(item.checked_at))}`:'확인 기준 보기'}</summary>${evidence?`<ul class="analysis-evidence">${evidence}</ul>`:'<p class="muted small">검색 노출 점검 버튼을 누르면 새 글을 가져온 뒤 최근 글 최대 20개를 확인합니다. 하루 3회까지 요청할 수 있습니다.</p>'}${status==='error'&&item.last_result?`<p>마지막 정상 확인: ${esc(labels[item.last_result])} · ${esc(stamp(item.last_result_at))}</p>`:''}<p class="muted small">조회한 검색어와 범위의 결과입니다. 검색 누락 여부나 실제 통합검색 순위를 의미하지 않습니다.</p></details></article>`;
+    return `<article class="analysis-post"><div class="analysis-post-heading"><div><a class="analysis-post-title" href="${url}" target="_blank" rel="noopener noreferrer">${esc(item.title)} ↗</a><p class="muted small">발행 ${esc(date(item.published_at))} · 첫 수집 ${esc(stamp(item.first_seen_at))}</p></div><span class="analysis-state ${status}">${esc(label)}</span></div>${preview ? '<p class="muted small">키챌 확인 중…</p>' : titleChallenges(item.challenges || [])}${bodyMetrics(item)}${changed?`<p class="analysis-change">이전 ${esc(labels[item.previous_result])} → 현재 ${esc(labels[item.last_result])}</p>`:''}${item.check_error?`<p class="message error">${esc(item.check_error)}</p>`:''}<details><summary>${item.checked_at?`확인 기록 · ${esc(stamp(item.checked_at))}`:'확인 기준 보기'}</summary>${evidence?`<ul class="analysis-evidence">${evidence}</ul>`:'<p class="muted small">검색 노출 점검 버튼을 누르면 새 글을 가져온 뒤 최근 글 최대 20개를 확인합니다. 하루 3회까지 요청할 수 있습니다.</p>'}${status==='error'&&item.last_result?`<p>마지막 정상 확인: ${esc(labels[item.last_result])} · ${esc(stamp(item.last_result_at))}</p>`:''}<p class="muted small">조회한 검색어와 범위의 결과입니다. 검색 누락 여부나 실제 통합검색 순위를 의미하지 않습니다.</p></details></article>`;
   }
   async function load(force=false){
     if(!user||!visible)return;const g=epoch,v=++version;clearTimeout(pollTimer);
@@ -92,10 +92,10 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
       loading.hidden=false;
       loading.textContent=retrying?'블로그 분석을 다시 불러오는 중입니다…':'블로그 분석을 불러오는 중입니다…';
     }else loading.hidden=true;
-    try{
-      const {data,error}=await dashboardData(force);
-      if(error)throw error;if(g!==epoch||v!==version)return;
-      retrying=false;loading.hidden=true;
+    let fullReady=false;
+    const key=dashboardKey();
+    function renderDashboard(data,preview){
+      loading.hidden=true;
       page=data.page||page;
       const m=data.monitor,connection=data.connection||{},connected=connection.configured&&connection.enabled,search=data.search_job;
       $('analysisContent').hidden=!m;
@@ -120,11 +120,27 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
       activity(data);
       $('analysisTasks').innerHTML=`<div class="analysis-task"><span>검색 재확인 필요</span><strong>${num(data.unconfirmed)}편</strong></div><div class="analysis-task"><span>검색 오류</span><strong>${num(data.errors)}편</strong></div><div class="analysis-task"><span>검색 대기</span><strong>${num(data.pending)}편</strong></div><p class="muted small">최근 ${num(data.recent_total)}개 글 기준 · 수집 범위 ${esc(date(data.oldest_post))}–${esc(date(data.latest_post))}</p>`;
       $('analysisCount').textContent=`${num(data.matched_total)}개 글`;
-      $('analysisRows').innerHTML=data.items.length?data.items.map(item=>row(item,connected)).join(''):empty(data.total?'조건에 맞는 글이 없습니다.':'최근 공개 글을 수집하면 여기에 자동으로 표시됩니다.');
+      $('analysisRows').innerHTML=data.items.length?data.items.map(item=>row(item,connected,preview)).join(''):empty(data.total?'조건에 맞는 글이 없습니다.':'최근 공개 글을 수집하면 여기에 자동으로 표시됩니다.');
       const pages=Math.max(1,Math.ceil(data.matched_total/20));$('analysisPage').textContent=`${page} / ${pages}`;$('analysisPrev').disabled=page<=1;$('analysisNext').disabled=page>=pages;
+      if(preview)return;
       const nextWake=[Date.parse(data.daily_check_reset_at),m.status==='queued'?Date.parse(m.next_attempt_at):0].filter(t=>t>Date.now());
       schedule(data.items.some(item=>item.body_metrics_status==='queued')||searchActive||m.status==='running'||(m.status==='queued'&&Date.parse(m.next_attempt_at)<=Date.now()+60000),nextWake.length?Math.min(...nextWake):0);
       void requestBodyMetrics(data.items,g);
+    }
+    if($('analysisContent').hidden && (dashboardCacheKey!==key || force || Date.now()-dashboardCacheAt>=60000)){
+      const params={p_query:$('analysisQuery').value.trim(),p_status:$('analysisFilter').value,p_page:page};
+      void client.rpc('keychallenge_blog_dashboard',params).then(({data,error})=>{
+        if(error || !data?.monitor || fullReady || g!==epoch || v!==version || key!==dashboardKey())return;
+        renderDashboard(data,true);
+        if(retrying)message('키챌 확인이 지연되어 자동으로 다시 시도합니다.');
+      }).catch(error=>console.warn('글 목록을 먼저 표시하지 못했습니다.',error.message));
+    }
+    try{
+      const {data,error}=await dashboardData(force);
+      if(error)throw error;if(g!==epoch||v!==version)return;
+      fullReady=true;
+      retrying=false;
+      renderDashboard(data,false);
     }catch(error){
       if(g===epoch&&v===version){
         retrying=true;
