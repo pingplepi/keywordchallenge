@@ -1,3 +1,4 @@
+import { HUB_PAGE_SIZE } from '../_shared/hub-search.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { BlogError, SearchStoppedError, recentPosts, searchBlog, postIdentity, titleQueries } from '../_shared/blog.ts';
 
@@ -55,7 +56,7 @@ Deno.serve(async req => {
           }
           const items=await searchBlog(credentials,query);
           const found=items.some((item:any)=>{const identity=postIdentity(item.link);return identity?.blogId===job.blog_id&&identity?.postId===post.post_id;});
-          evidence.push({query,sort:'sim',start:1,limit:100,returned:items.length,matched:found,checked_at:new Date().toISOString()});
+          evidence.push({query,sort:'sim',start:1,limit:HUB_PAGE_SIZE,returned:items.length,matched:found,checked_at:new Date().toISOString()});
           if(found){status='found';break;}
         }
         if(!evidence.length)throw new BlogError('검색에 사용할 제목을 확인하지 못했습니다.');

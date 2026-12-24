@@ -1,3 +1,4 @@
+import { blogSearchUrl, HUB_PAGE_SIZE, searchTotal } from '../_shared/hub-search.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 
 const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
@@ -36,8 +37,8 @@ Deno.serve(async request => {
     const credentials = await checked(db.rpc('keychallenge_blog_credentials'));
     if (!credentials?.clientId || !credentials?.clientSecret) return reply(503, { error: '블로그 검색 연결을 사용할 수 없습니다.' });
 
-    const url = new URL('https://naverapihub.apigw.ntruss.com/search/v1/blog');
-    url.search = new URLSearchParams({ query: keyword, display: '20', start: '1', sort: 'sim', format: 'json' }).toString();
+    if (!(Date.now() < Date.parse(reservation.valid_before))) return reply(503, { error: '검색 요청 시간이 만료되었습니다. 다시 시도해 주세요.' });
+    const url = blogSearchUrl(keyword);
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000), headers: { 'X-NCP-APIGW-API-KEY-ID': credentials.clientId, 'X-NCP-APIGW-API-KEY': credentials.clientSecret } });
     if (response.status === 429) {
       await db.rpc('keychallenge_blog_search_budget', { p_action: 'provider_quota' });
@@ -49,7 +50,7 @@ Deno.serve(async request => {
     }
     if (!response.ok) { await response.body?.cancel(); return reply(503, { error: '블로그 검색 결과를 불러오지 못했습니다.' }); }
     const payload = await response.json();
-    const items = Array.isArray(payload?.items) ? payload.items.slice(0, 20) : [];
+    const items = Array.isArray(payload?.items) ? payload.items.slice(0, HUB_PAGE_SIZE) : [];
     const key = normalized(keyword);
     const matchingTitles = items.filter((item: any) => normalized(item?.title).includes(key)).length;
     const cutoff = Date.now() - 90 * 86400000;
@@ -73,7 +74,7 @@ Deno.serve(async request => {
           ? '상위 검색 결과에 최근 게시물과 키워드를 담은 제목이 일부 있습니다.'
           : '상위 검색 결과에 최근 게시물과 키워드를 담은 제목이 많습니다.';
     return reply(200, {
-      keyword, checked_at: new Date().toISOString(), total_results: Number(payload?.total || 0),
+      keyword, checked_at: new Date().toISOString(), total_results: searchTotal(payload?.total),
       sample_count: sampleCount, matching_titles: matchingTitles, recent_posts_90d: recentPosts,
       own_blog_rank: ownIndex < 0 ? null : ownIndex + 1, signal, reason,
       used_today: reservation.user_used, daily_limit: reservation.user_limit,

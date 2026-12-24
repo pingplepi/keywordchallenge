@@ -117,7 +117,7 @@ export function createTopicDiscovery(client,{root,onSaved=()=>{}}){
       if(g!==epoch)return;
       if(!response.ok)throw Error(result.error||'경쟁 정보를 확인하지 못했습니다.');
       const rank=result.own_blog_rank?'<span>내 블로그 검색 결과 '+num(result.own_blog_rank)+'위</span>':'<span>내 블로그 결과 미확인</span>';
-      resultNode.innerHTML='<strong>검색 경쟁 신호 · '+esc(result.signal)+'</strong><p>'+esc(result.reason)+'</p><p>상위 '+num(result.sample_count)+'개 중 키워드 포함 제목 '+num(result.matching_titles)+'개 · 최근 90일 글 '+num(result.recent_posts_90d)+'개 · 검색 결과 '+num(result.total_results)+'개</p><p>'+rank+' · 오늘 '+num(result.used_today)+' / '+num(result.daily_limit)+'회 사용</p><small>'+esc(new Date(result.checked_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))+' 기준 · '+esc(result.caveat)+'</small>';
+      resultNode.innerHTML='<strong>검색 경쟁 신호 · '+esc(result.signal)+'</strong><p>'+esc(result.reason)+'</p><p>상위 '+num(result.sample_count)+'개 중 키워드 포함 제목 '+num(result.matching_titles)+'개 · 최근 90일 글 '+num(result.recent_posts_90d)+'개 · 검색 결과 '+(result.total_results==null?'집계 불가':result.total_results>=200?'200개 이상':num(result.total_results)+'개')+'</p><p>'+rank+' · 오늘 '+num(result.used_today)+' / '+num(result.daily_limit)+'회 사용</p><small>'+esc(new Date(result.checked_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))+' 기준 · '+esc(result.caveat)+'</small>';
       button.textContent='다시 확인';
     }catch(error){
       if(g===epoch){resultNode.textContent=error.message||'경쟁 정보를 확인하지 못했습니다.';button.textContent='다시 확인';}

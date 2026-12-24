@@ -1,3 +1,4 @@
+import { blogSearchUrl, HUB_PAGE_SIZE } from './hub-search.ts';
 import { XMLParser, XMLValidator } from 'npm:fast-xml-parser@5.3.0';
 
 export class BlogError extends Error {}
@@ -62,8 +63,7 @@ export async function recentPosts(blogId: string) {
   return {title:plain(channel.title).slice(0,200),items:[...unique.values()]};
 }
 export async function searchBlog(credentials: SearchCredentials, query: string) {
-  const url = new URL('https://naverapihub.apigw.ntruss.com/search/v1/blog');
-  url.search = new URLSearchParams({query,display:'100',start:'1',sort:'sim',format:'json'}).toString();
+  const url = blogSearchUrl(query);
   let response: Response;
   try { response = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(10000), headers:{'X-NCP-APIGW-API-KEY-ID':credentials.clientId,'X-NCP-APIGW-API-KEY':credentials.clientSecret}}); }
   catch { throw new BlogError('검색 서비스에 연결하지 못했습니다. 다음 점검 때 다시 확인해 주세요.'); }
@@ -76,7 +76,7 @@ export async function searchBlog(credentials: SearchCredentials, query: string) 
   let result;
   try { result = JSON.parse(await readBounded(response)); } catch { throw new BlogError('검색 응답을 읽지 못했습니다. 다음 점검 때 다시 확인해 주세요.'); }
   if (!Array.isArray(result.items) || result.items.some((item: any) => typeof item.link !== 'string')) throw new BlogError('검색 응답 형식이 변경되어 확인하지 못했습니다.');
-  return result.items.slice(0,100);
+  return result.items.slice(0,HUB_PAGE_SIZE);
 }
 export function titleQueries(title: string): string[] {
   const full = plain(title).slice(0,180);
