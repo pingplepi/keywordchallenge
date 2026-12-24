@@ -100,35 +100,52 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     loading.hidden=false;$('strategyContent').setAttribute('aria-busy','true');
     $('strategyError').hidden=true;$('strategyRefresh').disabled=true;
 
+    let finished=false, previewShown=false;
+    function display(response){
+      data=response;
+      render();
+      $('detailField').value=data.field;
+      page=1;
+      hasSummary=true;
+    }
     try{
       const params={p_influencer_id:id,p_field:$('strategyField').value};
-      let result;
-      if(!hasSummary){
-        const summary=await client.rpc('keyon_dashboard_summary',params).abortSignal(signal);
+      if(!force){
+        const preview=await client.rpc('keyon_dashboard_preview',params).abortSignal(signal);
         if(v!==version)return;
-        if(!summary.error && summary.data){
-          if(summary.data.locked)result=summary;
-          else{
-            renderSummary(summary.data);
-            hasSummary=true;
-            loading.textContent='공략과 순위 변동을 불러오는 중입니다…';
+        if(!preview.error && preview.data?.result){
+          display(preview.data.result);
+          previewShown=true;
+          if(!data.locked)void opportunities.load(data.field);
+          if(!preview.data.refresh){
+            if($('strategyDetails').open)await search();
+            return;
           }
+          loading.textContent='저장된 추천을 표시하고 있어요. 최신 정보를 확인하고 있습니다…';
         }
       }
-      if(!result){
-        const fetchRecommendations=()=>client.rpc('keyon_dashboard_recommendations',{...params,p_force:force}).abortSignal(signal);
-        result=await fetchRecommendations();
+      // An uncached ranking and its small summary can run independently.
+      if(!hasSummary){
+        void client.rpc('keyon_dashboard_summary',params).abortSignal(signal).then(summary=>{
+          if(finished||v!==version||summary.error||!summary.data)return;
+          renderSummary(summary.data);
+          hasSummary=true;
+          loading.textContent='공략과 순위 변동을 불러오는 중입니다…';
+        });
+      }
+      const fetchRecommendations=()=>client.rpc('keyon_dashboard_recommendations',{...params,p_force:force}).abortSignal(signal);
+      let result=await fetchRecommendations();
+      if(v!==version)return;
+      if(timedOut(result.error)){
+        await new Promise(resolve=>setTimeout(resolve,450));
         if(v!==version)return;
-        if(timedOut(result.error)){
-          await new Promise(resolve=>setTimeout(resolve,450));
-          if(v!==version)return;
-          result=await fetchRecommendations();
-        }
+        result=await fetchRecommendations();
       }
-      const {data:response,error}=result;
-      if(v!==version)return;if(error)throw error;
-      loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');
-      data=response;render();if(!data.locked)void opportunities.load(data.field);$('detailField').value=data.field;page=1;
+      if(v!==version)return;
+      if(result.error)throw result.error;
+      finished=true;
+      display(result.data);
+      if(!data.locked&&!previewShown)void opportunities.load(data.field);
       if($('strategyDetails').open)await search();
     }catch(error){if(v===version){
       loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');
@@ -138,7 +155,14 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
         :`대시보드를 불러오지 못했습니다: ${error.message}`;
       $('strategyError').hidden=false;
     }}
-    finally{if(v===version)$('strategyRefresh').disabled=false;}
+    finally{
+      finished=true;
+      if(v===version){
+        loading.hidden=true;
+        $('strategyContent').setAttribute('aria-busy','false');
+        $('strategyRefresh').disabled=false;
+      }
+    }
   }
   async function search() {
     if(!profile)return;

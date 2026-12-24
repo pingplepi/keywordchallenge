@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { createCatalog } from './catalog.js?v=20261224a';
-import { createStrategy, connectSearchAd } from './strategy.js?v=20261224a';
+import { createStrategy, connectSearchAd } from './strategy.js?v=20261224b';
 import { createBloggerWorkspace } from './blogger.js';
 import { createBlogAnalysis } from './blog-analysis.js';
 import { createMembershipManager } from './membership.js';
@@ -224,7 +224,7 @@ function setActive(id) {
   byId('influencerInput').value = id;
   byId('dashboard').hidden = false;
   renderTabs();
-  renderTable();
+  if (document.body.dataset.page === 'accountView') renderTable();
   void catalog?.setContext(session?.user || null, profiles.get(activeId));
   void strategy?.setContext(session?.user || null, profiles.get(activeId));
   if(document.body.dataset.page==='blogAnalysisView') void blogAnalysis?.refresh();
@@ -604,6 +604,7 @@ function showPage() {
   else if (page === 'plannerView') page = 'blogAnalysisView';
   document.body.dataset.page = page;
   byId('appView').hidden = !session || page !== 'accountView' || member?.mode !== 'influencer';
+  if (!byId('appView').hidden && activeId) renderTable();
   for (const id of ['accountView','bloggerView','keywordSearchView','savedKeywordsView','collaborationView','blogAnalysisView','memberAdmin','membershipView']) byId(id).hidden = page !== id;
   document.querySelectorAll('.section-nav a').forEach(link => {
     const active = link.getAttribute('href') === `#${page === 'bloggerView' ? 'strategyView' : page === 'blogAnalysisView' && hash === 'plannerView' ? 'blogAnalysisView' : page}`;
