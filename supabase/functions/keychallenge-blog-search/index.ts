@@ -16,9 +16,21 @@ Deno.serve(async req=>{
   let body;try{body=JSON.parse(raw);}catch{return reply(400,{error:'입력 형식을 확인해 주세요.'});}
   if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'입력 형식을 확인해 주세요.'});
   const action=body.action||'save';
+  // Record a shared reminder date only. 'confirm' also resumes searches and stays owner-only.
+  if(action==='review'){
+   const expected=body.reviewDate;
+   if(typeof expected!=='string'||expected.length>48||!Number.isFinite(Date.parse(expected)))return reply(400,{error:'안내일을 다시 확인해 주세요.'});
+   const next=new Date(Date.now()+30*86400000).toISOString();
+   const {data,error}=await db.from('keychallenge_blog_search_status')
+    .update({free_confirmed_until:next})
+    .eq('singleton',true).eq('configured',true).eq('provider_limits_confirmed',true)
+    .eq('free_confirmed_until',expected).select('free_confirmed_until').maybeSingle();
+   if(error)throw error;
+   return reply(200,{recorded:!!data});
+  }
   if(!['status','save','pause','confirm'].includes(action))return reply(400,{error:'지원하지 않는 설정입니다.'});
-  // Usage is visible to every admin; every mutation requires API ownership.
-  if(action!=='status'&&admin.can_manage_api!==true)return reply(403,{error:'API 연결 설정을 변경할 권한이 없습니다. API 사용 현황만 조회할 수 있습니다.'});
+  // Only the API owner can change the connection or resume/pause searches.
+  if(action!=='status'&&admin.can_manage_api!==true)return reply(403,{error:'API 연결 설정을 변경할 권한이 없습니다.'});
   if(['save','confirm'].includes(action)&&body.freePolicyConfirmed!==true)return reply(400,{error:'무료 제공 정책과 네이버 콘솔의 호출 한도를 확인해 주세요.'});
   if(action!=='save'){
    const {data,error}=await db.rpc('keychallenge_blog_search_budget',{p_action:action});if(error)throw error;

@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { createCatalog } from './catalog.js?v=20261224a';
 import { createStrategy, connectSearchAd } from './strategy.js?v=20261224b';
 import { createBloggerWorkspace } from './blogger.js';
-import { createBlogAnalysis } from './blog-analysis.js?v=20261224c';
+import { createBlogAnalysis } from './blog-analysis.js?v=20261224d';
 import { createMembershipManager } from './membership.js';
 import { createCollaborationManager } from './collaboration.js';
 
