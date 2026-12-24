@@ -6,6 +6,13 @@ const date = v => v ? new Date(v).toLocaleDateString('ko-KR',{timeZone:'Asia/Seo
 const labels = {pending:'검색 대기',found:'노출 확인',unconfirmed:'노출 미확인',error:'검색 오류'};
 const states = {queued:'글 수집 대기',running:'글 수집 중',succeeded:'글 수집 완료',failed:'수집 실패',paused:'자동 글 수집 꺼짐'};
 const empty = message => `<div class="work-empty">${esc(message)}</div>`;
+export function searchAlertText(event,now=Date.now()){
+  const at=stamp(event.occurred_at);
+  if(event.kind==='credentials')return '네이버 검색 API 인증 오류로 검색이 중지됐습니다. API 관리자가 연결 정보를 확인해 주세요.';
+  if(event.kind==='second_limit')return at+' · 초당 '+num(event.cap)+'회 한도로 일부 요청이 제한됐습니다. 잠시 후 다시 시도할 수 있습니다.';
+  const label=event.kind==='provider_quota'?'네이버의 호출 제한':(event.kind==='daily_limit'?'하루 ':'월 ')+num(event.cap)+'회 한도 도달';
+  return at+' · '+label+(Date.parse(event.retry_at)>now?' · 다시 요청 가능한 시각 '+stamp(event.retry_at)+' (한국시간)':' · 제한 시간 종료');
+}
 export function createBlogAnalysis(client, getProfile = () => '', refreshProfile = async () => false) {
   let user=null,epoch=0,version=0,connectionVersion=0,page=1,visible=false,pollTimer,filterTimer,busy=false,refreshing=false,canManageApi=false;
   let retrying=false,profileRefreshTimer;
@@ -46,6 +53,35 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
     <button id="blogApiSave" class="button">연결 저장</button></form>
     <div id="blogApiActions" class="analysis-admin-actions" hidden><button id="blogApiConfirm" class="button button-light" hidden>요금 정책 확인 후 검색 재개</button><button id="blogApiPause" class="button button-quiet" hidden>검색 점검 일시 중지</button></div><p id="blogApiMessage" class="message" role="status" hidden></p>`;
   $('catalogAdmin').insertBefore(admin,$('searchadSettings'));
+  const alerts=document.createElement('aside');
+  alerts.className='analysis-budget';
+  alerts.setAttribute('role','status');
+  let alertTimer,alertVersion=0;
+  function stopAlerts(){
+    alertVersion++;
+    clearTimeout(alertTimer);
+    alerts.remove();
+    alerts.replaceChildren();
+  }
+  async function checkAlerts(){
+    clearTimeout(alertTimer);
+    const id=++alertVersion;
+    if(!user||admin.hidden||document.hidden)return;
+    try{
+      const {data,error}=await client.from('keyon_search_alerts')
+        .select('kind,occurred_at,retry_at,cap').order('occurred_at',{ascending:false});
+      if(id!==alertVersion||error)return;
+      if(!data.length){alerts.remove();return;}
+      const html='<strong>네이버 검색 API 알림 · 검색 노출 점검 및 키워드 경쟁 확인</strong>'+
+        data.map(event=>'<p>'+esc(searchAlertText(event))+'</p>').join('')+
+        '<a href="#catalogAdmin">관리자 설정에서 사용량 확인</a>';
+      if(alerts.innerHTML!==html)alerts.innerHTML=html;
+      if(!alerts.isConnected)document.querySelector('.section-nav').after(alerts);
+    }finally{
+      if(id===alertVersion&&!document.hidden)alertTimer=setTimeout(checkAlerts,60000);
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{void checkAlerts();});
   const reminder=document.createElement('aside');
   reminder.className='analysis-budget';
   reminder.setAttribute('role','status');
@@ -274,8 +310,9 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
     const {data:role,error:roleError}=await client.from('keychallenge_admins').select('can_manage_api').eq('user_id',user.id).maybeSingle();
     if(g!==epoch||v!==connectionVersion)return;
     admin.hidden=!!roleError||!role;
-    if(admin.hidden){$('blogApiUsage').textContent='';return;}
+    if(admin.hidden){stopAlerts();$('blogApiUsage').textContent='';return;}
     canManageApi=role.can_manage_api===true;
+    void checkAlerts();
     for(const id of ['blogApiSetupIntro','blogApiForm','blogApiActions','blogApiMessage'])$(id).hidden=!canManageApi;
     const {data,error}=await client.from('keychallenge_blog_search_status').select('*').eq('singleton',true).single();
     if(g!==epoch||v!==connectionVersion)return;
@@ -307,5 +344,5 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
   $('blogApiForm').addEventListener('submit',e=>{e.preventDefault();void saveConnection('save');});
   $('blogApiPause').addEventListener('click',()=>void saveConnection('pause'));
   $('blogApiConfirm').addEventListener('click',()=>void saveConnection('confirm'));
-  return {refresh(){invalidateDashboard();if(visible)return load(true);prefetchDashboard(true);},prefetchDashboard(force=false){prefetchDashboard(force);},setProfileRefreshStatus(text,error=false){const node=$('analysisProfileRefresh');clearTimeout(profileRefreshTimer);node.hidden=!text;node.textContent=text||'';node.className=error?'message error':'analysis-loading';if(text&&!error&&!text.includes('갱신하고 있습니다'))profileRefreshTimer=setTimeout(()=>{node.hidden=true;},8000);},setUser(next){if(user?.id===next?.id)return;clearReview();$('blogPolicyResult').textContent='';$('blogPolicyReview').disabled=false;clearTimeout(profileRefreshTimer);$('analysisProfileRefresh').hidden=true;retrying=false;$('analysisLoading').hidden=true;user=next;epoch++;version++;connectionVersion++;canManageApi=false;admin.hidden=true;for(const id of ['blogApiSetupIntro','blogApiForm','blogApiActions','blogApiMessage'])$(id).hidden=true;page=1;busy=false;refreshing=false;metricsBusy=false;metricsRequests.clear();clearTimeout(pollTimer);clearTimeout(filterTimer);invalidateDashboard();$('analysisContent').hidden=true;$('analysisQuery').value='';$('analysisFilter').value='';$('blogApiForm').reset();$('blogApiMessage').textContent='';$('blogApiSave').disabled=false;$('blogApiPause').disabled=false;$('blogApiConfirm').disabled=false;$('blogApiUsage').textContent='';message('');if(user){void connection();void refreshPosts();}},show(name){const wasVisible=visible;visible=name==='blogAnalysisView';if(visible)void load();else {clearTimeout(pollTimer);if(name==='strategyView'||name==='bloggerView')prefetchDashboard();}if(name==='catalogAdmin')void connection(true);}};
+  return {refresh(){invalidateDashboard();if(visible)return load(true);prefetchDashboard(true);},prefetchDashboard(force=false){prefetchDashboard(force);},setProfileRefreshStatus(text,error=false){const node=$('analysisProfileRefresh');clearTimeout(profileRefreshTimer);node.hidden=!text;node.textContent=text||'';node.className=error?'message error':'analysis-loading';if(text&&!error&&!text.includes('갱신하고 있습니다'))profileRefreshTimer=setTimeout(()=>{node.hidden=true;},8000);},setUser(next){if(user?.id===next?.id)return;stopAlerts();clearReview();$('blogPolicyResult').textContent='';$('blogPolicyReview').disabled=false;clearTimeout(profileRefreshTimer);$('analysisProfileRefresh').hidden=true;retrying=false;$('analysisLoading').hidden=true;user=next;epoch++;version++;connectionVersion++;canManageApi=false;admin.hidden=true;for(const id of ['blogApiSetupIntro','blogApiForm','blogApiActions','blogApiMessage'])$(id).hidden=true;page=1;busy=false;refreshing=false;metricsBusy=false;metricsRequests.clear();clearTimeout(pollTimer);clearTimeout(filterTimer);invalidateDashboard();$('analysisContent').hidden=true;$('analysisQuery').value='';$('analysisFilter').value='';$('blogApiForm').reset();$('blogApiMessage').textContent='';$('blogApiSave').disabled=false;$('blogApiPause').disabled=false;$('blogApiConfirm').disabled=false;$('blogApiUsage').textContent='';message('');if(user){void connection();void refreshPosts();}},show(name){const wasVisible=visible;visible=name==='blogAnalysisView';if(visible)void load();else {clearTimeout(pollTimer);if(name==='strategyView'||name==='bloggerView')prefetchDashboard();}if(name==='catalogAdmin')void connection(true);}};
 }

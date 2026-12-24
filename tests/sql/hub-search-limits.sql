@@ -22,5 +22,12 @@ begin
  if keychallenge_private.blog_search_budget('reserve')->>'reason' is distinct from 'paused' then raise exception 'pause';end if;
  update public.keychallenge_blog_search_status set enabled=true,provider_limits_confirmed=false where singleton;
  if keychallenge_private.blog_search_budget('reserve')->>'reason' is distinct from 'confirmation' then raise exception 'initial confirmation';end if;
+ update public.keychallenge_blog_search_status set enabled=true,provider_limits_confirmed=true,monthly_limit=1,blocked_until=null where singleton;
+ perform keychallenge_private.blog_search_budget('reserve');
+ perform keychallenge_private.blog_search_budget('provider_quota');
+ perform keychallenge_private.blog_search_budget('credentials');
+ if (select count(*) from public.keyon_search_alerts)<>5 then raise exception 'missing alert'; end if;
+ perform keychallenge_private.blog_search_budget('confirm');
+ if exists(select from public.keyon_search_alerts where kind='credentials') then raise exception 'credentials'; end if;
 end $test$;
 select 'ok' as checks; rollback;
