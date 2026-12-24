@@ -159,17 +159,18 @@ async function onSessionChanged(nextSession, authEvent = 'restore') {
   byId('accountEmail').textContent = session.user.email || '로그인됨';
   void catalog?.setContext(session.user, profiles.get(activeId) || null);
   void strategy?.setContext(session.user, profiles.get(activeId) || null, { loading: !profiles.has(activeId) });
-  await workspace?.setUser(session.user);
+  const settingsReady = workspace?.setUser(session.user);
   if (version !== sessionVersion) return;
-  await loadProfiles(version);
+  await loadProfiles(version, settingsReady);
   if (version === sessionVersion && changedUser) void maybeRefreshProfileOnLogin();
 }
 
-async function loadProfiles(version = sessionVersion) {
+async function loadProfiles(version, settingsReady) {
   const { data, error } = await supabase.from('keychallenge_profiles')
     .select('influencer_id, owner_id, payload, updated_at')
     .eq('user_id', session.user.id)
     .order('updated_at', { ascending: false });
+  await settingsReady;
   if (version !== sessionVersion) return;
   if (error) {
     notify(`저장 데이터를 불러오지 못했습니다: ${error.message}`, true);

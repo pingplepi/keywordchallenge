@@ -231,3 +231,7 @@ label, .work-filters label, .detail-filters label, .catalog-filters label,
 #strategyContent.plan-locked .strategy-panel::after {
   content:"🔒  인플루언서 등급에서 이용할 수 있어요";
 }
+
+#strategyContent.summary-pending .strategy-panel {
+  display: none;
+}

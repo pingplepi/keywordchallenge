@@ -53,15 +53,19 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     document.querySelectorAll('[data-mover]').forEach(button=>{button.classList.toggle('active',button.dataset.mover===mover);button.setAttribute('aria-pressed',String(button.dataset.mover===mover));});
     $('strategyMovers').innerHTML = data?.movement ? movementTable(data.movement.movers[mover]) : empty('비교할 이전 날짜의 수집 기록이 없습니다. 다음 날짜의 수집부터 표시됩니다.');
   }
-  function render() {
-    if(data.field && !Array.from($('strategyField').options).some(option=>option.value===data.field)) {
-      $('strategyField').add(new Option(data.field,data.field));$('detailField').add(new Option(data.field,data.field));
+  function renderSummary(summary) {
+    if(summary.field && !Array.from($('strategyField').options).some(option=>option.value===summary.field)) {
+      $('strategyField').add(new Option(summary.field,summary.field));$('detailField').add(new Option(summary.field,summary.field));
     }
-    $('strategyField').value=data.field;
-    $('strategyDate').textContent=`${date(data.collected_at)} 수집 기준`;
-    $('metricMarket').textContent=num(data.total);$('metricJoined').textContent=num(data.joined);
-    $('metricTop3').textContent=num(data.top3);$('metricNear').textContent=num(data.near);
-    $('metricMarketNote').textContent=`${data.field||'모든 분야'} · 전 분야 ${num(data.total_all)}개`;
+    $('strategyField').value=summary.field;
+    $('strategyDate').textContent=`${date(summary.collected_at)} 수집 기준`;
+    $('metricMarket').textContent=num(summary.total);$('metricJoined').textContent=num(summary.joined);
+    $('metricTop3').textContent=num(summary.top3);$('metricNear').textContent=num(summary.near);
+    $('metricMarketNote').textContent=`${summary.field||'모든 분야'} · 전 분야 ${num(summary.total_all)}개`;
+  }
+  function render() {
+    $('strategyContent').classList.remove('summary-pending');
+    renderSummary(data);
     const locked=data.locked===true;
     $('strategyContent').classList.toggle('plan-locked',locked);
     $('strategyContent').querySelectorAll('[data-filter]').forEach(b=>b.disabled=locked);
@@ -87,7 +91,20 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     $('strategyError').hidden=true;$('strategyRefresh').disabled=true;
 
     try{
-      const {data:response,error}=await client.rpc('keychallenge_strategy',{p_influencer_id:id,p_field:$('strategyField').value});
+      const params={p_influencer_id:id,p_field:$('strategyField').value};
+      let result;
+      if(!hadData){
+        const summary=await client.rpc('keyon_dashboard_summary',params);
+        if(v!==version)return;
+        if(!summary.error && summary.data){
+          if(summary.data.locked)result=summary;
+          else{
+            renderSummary(summary.data);
+            loading.textContent='공략과 순위 변동을 불러오는 중입니다…';
+          }
+        }
+      }
+      const {data:response,error}=result || await client.rpc('keychallenge_strategy',params);
       if(v!==version)return;if(error)throw error;
       loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');
       data=response;render();if(!data.locked)void opportunities.load(data.field);$('detailField').value=data.field;page=1;
@@ -136,7 +153,7 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
   $('strategyView').addEventListener('click',event=>{
     const key=event.target.closest('[data-keyword]');if(key)void detail(key.dataset.keyword);
     const tab=event.target.closest('[data-mover]');if(tab){mover=tab.dataset.mover;renderMovers();}
-    const metric=event.target.closest('[data-filter]');if(metric){$('detailStatus').value=metric.dataset.filter;page=1;const opened=$('strategyDetails').open;$('strategyDetails').open=true;if(opened)void search();$('strategyDetails').scrollIntoView({behavior:'smooth',block:'start'});}
+    const metric=event.target.closest('[data-filter]');if(metric&&data&&!data.locked){$('detailStatus').value=metric.dataset.filter;page=1;const opened=$('strategyDetails').open;$('strategyDetails').open=true;if(opened)void search();$('strategyDetails').scrollIntoView({behavior:'smooth',block:'start'});}
   });
   $('closeKeyword').addEventListener('click',()=>$('keywordDialog').close());
   $('strategyRetry').addEventListener('click',()=>window.location.reload());
@@ -173,6 +190,12 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     }
     $('strategyProfile').textContent=profile.influencerId;$('strategySubtitle').textContent='참여 현황부터 다음 공략까지, 매일 쌓이는 내 키워드 기록.';
     if(context!==contextVersion)return;
+    if(changed){
+      data=null;
+      $('strategyContent').classList.add('summary-pending');
+      for(const id of ['metricMarket','metricJoined','metricTop3','metricNear'])$(id).textContent='—';
+      $('strategyDate').textContent='';
+    }
     if(changed||$('strategyField').options.length===1){
       const options=DASHBOARD_FIELDS.map(f=>`<option value="${esc(f.value)}">${esc(f.label||f.value)}</option>`).join('');
       $('strategyField').innerHTML=options;$('detailField').innerHTML=options;

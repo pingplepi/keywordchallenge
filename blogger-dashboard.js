@@ -90,6 +90,13 @@ function scheduleVolumePoll(){stopVolumePoll();if(!visible||document.hidden||!da
     stopVolumePoll();pollAttempts=0;
 
     loading = true; reloadAfter = false;
+    if(!data){
+      void client.rpc('keyon_dashboard_summary',{p_influencer_id:null,p_field:field}).then(result=>{
+        if(g!==generation || version!==readVersion || data || !result.data)return;
+        $('discoveryOverview').innerHTML='<div class="strategy-stats">'+
+          metric('보관 중인 글감',result.data.saved_count,'보관함에서 확인','#savedKeywordsView')+'</div>';
+      }).catch(()=>{ /* The full dashboard also includes the saved count. */ });
+    }
     root.querySelector('[data-discovery-action="refresh"]').disabled = true;
     $('discoveryStatus').textContent = '선택한 분야의 추천 키워드를 불러오는 중…';
     $('discoveryBody').setAttribute('aria-busy','true');
@@ -167,10 +174,11 @@ function scheduleVolumePoll(){stopVolumePoll();if(!visible||document.hidden||!da
     },
     invalidate() { loadedAt = 0; },
     show(page) {
-      const entering = !visible && page === 'bloggerView';
+
       visible = page === 'bloggerView';
       if(!visible)stopVolumePoll();
-      if (visible && !loading && (entering || !data || Date.now()-loadedAt>60000)) void load();
+      if (visible && !loading && !polling && (!data || Date.now()-loadedAt>60000)) void load();
+      else if(visible && !loading && !polling) scheduleVolumePoll();
     }
   };
 }
