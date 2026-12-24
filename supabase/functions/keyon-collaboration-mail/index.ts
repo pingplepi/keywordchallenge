@@ -26,6 +26,28 @@ function reminderContent(job:any) {
   };
 }
 
+function searchAlertContent(job:any){
+  const stamp=(v:string)=>new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'});
+  const cap=Number(job.cap).toLocaleString('ko-KR');
+  const titles:Record<string,string>={
+    second_limit:'초당 '+cap+'회 제한으로 일부 검색 요청이 거절됐습니다',
+    daily_limit:'검색 API 하루 '+cap+'회 한도에 도달했습니다',
+    monthly_limit:'검색 API 월 '+cap+'회 한도에 도달했습니다',
+    provider_quota:'네이버가 검색 API 호출을 제한했습니다',
+    credentials:'네이버 검색 API 인증에 실패했습니다'
+  };
+  const title=titles[job.kind];
+  const action=job.kind==='credentials'?'API 설정 권한이 있는 관리자가 네이버 API HUB의 인증 정보를 확인해 주세요.':
+    job.kind==='second_limit'?'일시적인 제한입니다. 잠시 후 다시 요청할 수 있습니다.':
+    '관리자 설정에서 현재 사용량과 제한 상태를 확인해 주세요.';
+  return {subject:'[키온 관리자] '+title,text:[
+    title,'발생 시각(한국시간) '+stamp(job.occurred_at),
+    '대상 기능은 검색 노출 점검과 키워드 경쟁 확인입니다.',action,
+    job.retry_at&&job.kind!=='second_limit'?'발생 당시 한도 초기화 예정(한국시간) '+stamp(job.retry_at):'',
+    'https://keyon.vercel.app/#catalogAdmin'
+  ].filter(Boolean).join('\n')};
+}
+
 Deno.serve(async req => {
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return reply(405,{ok:false,message:'POST 요청이 필요합니다.'});
@@ -33,7 +55,7 @@ Deno.serve(async req => {
   try { raw=await req.text(); if(raw.length>4096)return reply(413,{ok:false,message:'요청이 너무 큽니다.'}); } catch { return reply(400,{ok:false,message:'요청을 읽을 수 없습니다.'}); }
   let body:any; try{body=JSON.parse(raw);}catch{return reply(400,{ok:false,message:'요청 형식을 확인해 주세요.'});}
   try {
-    if(body.action==='dispatch') {
+    if(body.action==='dispatch'||body.action==='search-alerts') {
       const token=req.headers.get('x-keychallenge-token');
       if(!token||!/^[a-f0-9]{64}$/.test(token))return reply(401,{ok:false});
       const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)))].map(n=>n.toString(16).padStart(2,'0')).join('');
@@ -42,6 +64,21 @@ Deno.serve(async req => {
       const credentials=await config('read');if(!credentials)return reply(200,{ok:true,processed:0});
       const smtp=transport(credentials);let processed=0;const started=Date.now();
       try {
+        if(body.action==='search-alerts'){
+          for(let i=0;i<6&&Date.now()-started<35000;i++){
+            const job=await rpc('keyon_search_mail_worker',{p_action:'claim'});
+            if(!job)break;
+            let sent=false;
+            try{
+              const result=await smtp.sendMail({from:{name:'키온',address:credentials.user},to:job.email,
+                messageId:'<search-'+job.id+'@keyon.vercel.app>',...searchAlertContent(job)});
+              sent=result.accepted.length>0;
+            }catch{/* Retry this recipient only. Never change collaboration mail settings. */}
+            await rpc('keyon_search_mail_worker',{p_action:sent?'sent':'failed',p_id:job.id,p_lease:job.lease});
+            if(sent)processed++;
+          }
+          return reply(200,{ok:true,processed});
+        }
         while(processed<5&&Date.now()-started<35000) {
           const job=await rpc('keyon_collaboration_claim_mail');if(!job)break;
           const fresh=await db.from('keyon_collaboration_reminders').select('state,event_label,event_items,target_at').eq('id',job.id).eq('lease',job.lease).maybeSingle();
