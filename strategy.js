@@ -82,10 +82,20 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     $('strategyVolumeNote').textContent=`검색량이 확인된 ${num(data.volume_covered)} / ${num(data.total)}개 키워드에서 미참여 후보를 찾습니다. 네이버 검색광고의 월 PC+모바일 검색량 기준입니다.`;
     $('strategyDemand').innerHTML=!data.complete?empty('참여 키워드를 끝까지 수집해야 미참여 후보를 정확히 구분할 수 있습니다.'):data.demand.length?table(['우선','키챌명','분야','참여자','월 검색량','추천 이유'],data.demand.map((row,i)=>`<tr><td><span class="priority-number">${i+1}</span></td><td>${keywordButton(row)}</td><td>${esc(row.field)}</td><td>${num(row.participant_count)}</td><td><strong>${volume(row)}</strong></td><td class="reason">미참여 · 확인된 검색량 상위${row.participant_count!==null?` · 참여자 ${num(row.participant_count)}명`:''}</td></tr>`).join('')):empty(data.volume_covered?'검색량이 확인된 미참여 후보가 아직 없습니다.':'월 검색량 수집을 기다리고 있습니다. 관리자 연결이 완료되면 실제 검색량으로 채워집니다.');
   }
+  const timedOut = error => error?.code==='57014'||/statement timeout/i.test(error?.message||'');
+  let request;
   async function refresh(force=true) {
     if(!profile||!user)return;
     const v=++version, id=profile.influencerId, hadData=!!data;
+    request?.abort();
+    request=new AbortController();
+    const {signal}=request;
     const loading=$('strategyLoading');
+    let hasSummary=hadData && data.field===$('strategyField').value;
+    if(!hasSummary && hadData){
+      $('strategyContent').classList.add('summary-pending');
+      for(const metric of ['metricMarket','metricJoined','metricTop3','metricNear'])$(metric).textContent='—';
+    }
     loading.textContent=hadData?'대시보드를 갱신하는 중입니다…':'대시보드를 불러오는 중입니다…';
     loading.hidden=false;$('strategyContent').setAttribute('aria-busy','true');
     $('strategyError').hidden=true;$('strategyRefresh').disabled=true;
@@ -93,26 +103,38 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     try{
       const params={p_influencer_id:id,p_field:$('strategyField').value};
       let result;
-      if(!hadData){
-        const summary=await client.rpc('keyon_dashboard_summary',params);
+      if(!hasSummary){
+        const summary=await client.rpc('keyon_dashboard_summary',params).abortSignal(signal);
         if(v!==version)return;
         if(!summary.error && summary.data){
           if(summary.data.locked)result=summary;
           else{
             renderSummary(summary.data);
+            hasSummary=true;
             loading.textContent='공략과 순위 변동을 불러오는 중입니다…';
           }
         }
       }
-      const {data:response,error}=result || await client.rpc('keyon_dashboard_recommendations',{...params,p_force:force});
+      if(!result){
+        const fetchRecommendations=()=>client.rpc('keyon_dashboard_recommendations',{...params,p_force:force}).abortSignal(signal);
+        result=await fetchRecommendations();
+        if(v!==version)return;
+        if(timedOut(result.error)){
+          await new Promise(resolve=>setTimeout(resolve,450));
+          if(v!==version)return;
+          result=await fetchRecommendations();
+        }
+      }
+      const {data:response,error}=result;
       if(v!==version)return;if(error)throw error;
       loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');
       data=response;render();if(!data.locked)void opportunities.load(data.field);$('detailField').value=data.field;page=1;
       if($('strategyDetails').open)await search();
     }catch(error){if(v===version){
       loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');
-      $('strategyError').textContent=error.code==='57014'||/statement timeout/i.test(error.message||'')
-        ?'대시보드 조회가 지연되고 있습니다. 잠시 후 새로고침을 눌러 주세요.'
+      $('strategyError').classList.toggle('error',!timedOut(error)||!hasSummary);
+      $('strategyError').textContent=timedOut(error)
+        ?(hasSummary?'추천을 갱신하지 못했습니다. 새로고침으로 다시 시도할 수 있어요.':'대시보드를 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.')
         :`대시보드를 불러오지 못했습니다: ${error.message}`;
       $('strategyError').hidden=false;
     }}
@@ -170,6 +192,7 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     const changed=profile?.influencerId!==nextProfile?.influencerId||user?.id!==nextUser?.id||preferredField!==nextPreferredField;
     const sameContext=!changed&&profile===nextProfile;
     if(sameContext&&nextProfile&&!loading&&!loadError)return;
+    request?.abort();
     preferredField=nextPreferredField;
     user=nextUser;profile=nextProfile;version++;searchVersion++;detailVersion++;
     opportunities.setContext(user,profile);

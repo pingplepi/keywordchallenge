@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { createCatalog } from './catalog.js';
-import { createStrategy, connectSearchAd } from './strategy.js';
+import { createCatalog } from './catalog.js?v=20261224a';
+import { createStrategy, connectSearchAd } from './strategy.js?v=20261224a';
 import { createBloggerWorkspace } from './blogger.js';
 import { createBlogAnalysis } from './blog-analysis.js';
 import { createMembershipManager } from './membership.js';
@@ -542,6 +542,8 @@ async function initialize() {
   if (error) notify(error.message, true);
   await onSessionChanged(currentSession);
   supabase.auth.onAuthStateChange((event, nextSession) => {
+    // getSession already initialized this account before the listener was installed.
+    if (event === 'INITIAL_SESSION' && session?.user.id === nextSession?.user.id) return;
     queueMicrotask(() => onSessionChanged(nextSession, event));
   });
 }
@@ -608,6 +610,7 @@ function showPage() {
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
   });
+  void catalog?.show(page);
   workspace?.show(page);
   strategy?.show(page);
   blogAnalysis?.show(page);

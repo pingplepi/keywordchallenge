@@ -46,6 +46,21 @@ export function createCatalog(client) {
   let profile = null;
   let isAdmin = false;
   let metadata = null;
+  let visible = false, dirty = true, infoReady = false, initializing = false;
+  async function show(route) {
+    visible = route === 'catalogView';
+    if (!visible || initializing) return;
+    if (!infoReady) {
+      initializing = true;
+      try { await loadInfo(); infoReady = true; }
+      catch (error) {
+        $('catalogSource').textContent = '목록을 불러오지 못했습니다.';
+        $('catalogResults').textContent = error.message;
+        return;
+      } finally { initializing = false; }
+    }
+    if (visible && dirty) await search();
+  }
   let page = 1;
   let searchVersion = 0;
   let contextVersion = 0;
@@ -86,6 +101,8 @@ export function createCatalog(client) {
   }
 
   async function search() {
+    if (!visible || !infoReady) { dirty = true; return; }
+    dirty = false;
     const version = ++searchVersion;
     $('catalogResults').setAttribute('aria-busy', 'true');
     $('catalogResultCount').textContent = '검색 중…';
@@ -119,6 +136,7 @@ export function createCatalog(client) {
       }).join('')}</tbody></table>`;
     } catch (error) {
       if (version !== searchVersion) return;
+      dirty = true;
       $('catalogResultCount').textContent = '검색을 완료하지 못했습니다';
       $('catalogResults').innerHTML = `<div class="empty">${escape(error.message)}<br />잠시 후 새로고침해 주세요.</div>`;
     } finally {
@@ -143,7 +161,12 @@ export function createCatalog(client) {
     $('adminNav').hidden = !isAdmin;
     $('adminBadge').hidden = !isAdmin;
     page = 1;
-    void search();
+    ++searchVersion;
+    $('catalogComparison').textContent = '';
+    $('catalogResults').textContent = '';
+    $('catalogResultCount').textContent = '';
+    dirty = true;
+    if (visible) void show('catalogView');
     if (user) {
       const { data, error } = await client.from('keychallenge_admins').select('can_manage_api').eq('user_id', user.id).maybeSingle();
       if (version !== contextVersion) return;
@@ -237,13 +260,7 @@ export function createCatalog(client) {
 
   return {
     setContext,
-    async initialize() {
-      $('catalogView').hidden = false;
-      try { await loadInfo(); await search(); }
-      catch (error) {
-        $('catalogSource').textContent = '목록을 불러오지 못했습니다.';
-        $('catalogResults').textContent = error.message;
-      }
-    },
+    show,
+    initialize() { $('catalogView').hidden = false; },
   };
 }
