@@ -38,13 +38,33 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
     </div>`;
   const admin=document.createElement('section');admin.className='panel admin-panel searchad-settings';admin.hidden=true;admin.innerHTML=`<div id="blogApiSetupIntro" hidden><p class="eyebrow">BLOG SEARCH CONNECTION</p><h2>블로그 검색 노출 점검 연결</h2><p class="muted">네이버 클라우드의 NAVER API HUB에서 ‘블로그 — NAVER Search Blog API’를 등록해 주세요. 기존 검색광고 API와 별도 연결입니다. 일반 회원은 블로그 주소만 등록하면 됩니다.</p>
     <p><a href="https://guide.ncloud-docs.com/docs/apihub-application" target="_blank" rel="noopener noreferrer">API HUB 등록·한도 설정 안내 ↗</a> · <a href="https://www.ncloud.com/product/applicationService/naverApiHub" target="_blank" rel="noopener noreferrer">현재 요금 확인 ↗</a></p></div>
-    <div class="analysis-budget"><strong>무료 범위 내에서만 검색 점검</strong><p>검색 노출 점검과 키워드 경쟁 확인을 합산해 <b>초당 20회 · 하루 5,000회 · 월 155,000회</b>를 넘겨 호출하지 않습니다. 오류가 난 호출도 사용량에 포함하며, 한도에 도달하면 검색 점검이 자동 중지됩니다. 기준 시간은 한국시간입니다.</p><p>네이버 콘솔의 Application → 한도 및 알림에서도 <b>일 5,000회 · 월 155,000회</b>로 설정해 주세요. 키온 전용 애플리케이션을 사용해야 다른 서비스의 호출과 섞이지 않습니다.</p><p>무료 제공 정책을 확인한 날부터 30일간 수동 점검을 사용할 수 있으며, 재확인하지 않으면 중지합니다. 검색 점검 중지 중에도 최근 글 수집과 기존 결과는 유지됩니다.</p><div id="blogApiUsage" aria-live="polite"></div></div>
+    <div class="analysis-budget"><strong>무료 범위 내에서만 검색 점검</strong><p>검색 노출 점검과 키워드 경쟁 확인을 합산해 <b>초당 20회 · 하루 5,000회 · 월 155,000회</b>를 넘겨 호출하지 않습니다. 오류가 난 호출도 사용량에 포함하며, 한도에 도달하면 검색 점검이 자동 중지됩니다. 기준 시간은 한국시간입니다.</p><p>네이버 콘솔의 Application → 한도 및 알림에서도 <b>일 5,000회 · 월 155,000회</b>로 설정해 주세요. 키온 전용 애플리케이션을 사용해야 다른 서비스의 호출과 섞이지 않습니다.</p><p>요금 정책 확인 후 30일이 지나면 관리자에게만 안내가 표시됩니다. 안내일이 지나도 점검은 계속됩니다. 검색 점검 중지 중에도 최근 글 수집과 기존 결과는 유지됩니다.</p><div id="blogApiUsage" aria-live="polite"></div></div>
     <span id="blogSearchConnection" class="status-pill">연결 확인 중</span>
     <form id="blogApiForm" autocomplete="off" hidden><div class="admin-fields"><label>API HUB Client ID<input id="blogApiClientId" type="password" maxlength="256" required autocomplete="off" /></label><label>API HUB Client Secret<input id="blogApiClientSecret" type="password" maxlength="256" required autocomplete="off" /></label></div>
     <label class="analysis-confirm"><input id="blogApiFreeConfirmed" type="checkbox" required /><span>현재 검색 API의 무료 제공 범위가 위 한도 이상임을 확인했고, 네이버 콘솔에 일 5,000회·월 155,000회 한도를 설정했습니다. 이 애플리케이션은 키온에서만 사용합니다.</span></label>
     <button id="blogApiSave" class="button">연결 저장</button></form>
-    <div id="blogApiActions" class="analysis-admin-actions" hidden><button id="blogApiConfirm" class="button button-light" hidden>무료 정책 재확인 · 사용 허용</button><button id="blogApiPause" class="button button-quiet" hidden>검색 점검 일시 중지</button></div><p id="blogApiMessage" class="message" role="status" hidden></p>`;
+    <div id="blogApiActions" class="analysis-admin-actions" hidden><button id="blogApiConfirm" class="button button-light" hidden>요금 정책 확인 완료</button><button id="blogApiPause" class="button button-quiet" hidden>검색 점검 일시 중지</button></div><p id="blogApiMessage" class="message" role="status" hidden></p>`;
   $('catalogAdmin').insertBefore(admin,$('searchadSettings'));
+  const reminder=document.createElement('aside');
+  reminder.className='analysis-budget';
+  reminder.setAttribute('role','status');
+  let reviewTimer;
+  function clearReview(){
+    clearTimeout(reviewTimer);
+    reminder.remove();
+  }
+  function scheduleReview(status,g,v){
+    clearReview();
+    if(!status?.configured||!status.provider_limits_confirmed||!status.free_confirmed_until)return;
+    const remaining=Date.parse(status.free_confirmed_until)-Date.now();
+    if(!Number.isFinite(remaining))return;
+    if(remaining>0){
+      reviewTimer=setTimeout(()=>{if(g===epoch&&v===connectionVersion)void connection();},Math.min(remaining+100,2147483647));
+      return;
+    }
+    reminder.innerHTML='<strong>네이버 검색 API 요금 정책을 확인해 주세요.</strong> 마지막 확인 후 30일이 지났습니다. 호출 한도는 그대로 유지됩니다. <a href="https://www.ncloud.com/product/applicationService/naverApiHub" target="_blank" rel="noopener noreferrer">현재 요금 확인 ↗</a> · <a href="#catalogAdmin">관리자 설정</a>';
+    document.querySelector('.section-nav').after(reminder);
+  }
   function message(text,error=false){$('analysisMessage').textContent=text;$('analysisMessage').className=`message ${error?'error':''}`;}
   function schedule(active,nextAt=null){clearTimeout(pollTimer);if(!visible||!user||document.hidden)return;if(active)pollTimer=setTimeout(()=>void load(true),10000);else if(nextAt&&nextAt>Date.now())pollTimer=setTimeout(()=>void load(true),Math.min(2147483647,nextAt-Date.now()+1000));}
   function activity(data){
@@ -202,7 +222,7 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
   function connectionNotice(data){
     if(!data?.configured)return '운영자의 네이버 API HUB 연결을 기다리고 있습니다.';
     if(!data.enabled)return data.stop_reason==='credentials'?'네이버 API HUB 연결 정보 확인이 필요해 검색 점검을 중지했습니다.':'운영자가 검색 점검을 일시 중지했습니다.';
-    if(!data.provider_limits_confirmed||!data.free_confirmed_until||Date.parse(data.free_confirmed_until)<=Date.now())return '무료 제공 정책과 네이버 호출 한도를 다시 확인할 때까지 검색 점검을 중지합니다.';
+    if(!data.provider_limits_confirmed||!data.free_confirmed_until)return '검색 서비스 연결을 준비하고 있습니다.';
     if(data.blocked_until&&Date.parse(data.blocked_until)>Date.now())return `공용 검색 한도 보호로 점검을 중지했습니다. 다시 요청 가능한 시각: ${stamp(data.blocked_until)}.`;
     return '';
   }
@@ -217,6 +237,7 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
   }
   async function connection(includeUsage=false){
     const g=epoch,v=++connectionVersion;if(!user)return;
+    clearReview();
     canManageApi=false;
     for(const id of ['blogApiSetupIntro','blogApiForm','blogApiActions','blogApiMessage'])$(id).hidden=true;
     const {data:role,error:roleError}=await client.from('keychallenge_admins').select('can_manage_api').eq('user_id',user.id).maybeSingle();
@@ -227,12 +248,14 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
     for(const id of ['blogApiSetupIntro','blogApiForm','blogApiActions','blogApiMessage'])$(id).hidden=!canManageApi;
     const {data,error}=await client.from('keychallenge_blog_search_status').select('*').eq('singleton',true).single();
     if(g!==epoch||v!==connectionVersion)return;
+    if(!error)scheduleReview(data,g,v);
+    $('blogApiConfirm').textContent=data?.enabled?'요금 정책 확인 완료':'요금 정책 확인 후 검색 재개';
     $('blogSearchConnection').textContent=error?'연결 상태 확인 실패':connectionNotice(data)||'무료 한도 보호 · 수동 점검 사용 가능';
     $('blogApiPause').hidden=!canManageApi||!data?.enabled;$('blogApiConfirm').hidden=!canManageApi||!data?.configured;
     if(!includeUsage||error)return;
     try{
       const usage=await adminRequest({action:'status'});if(g!==epoch||v!==connectionVersion)return;
-      $('blogApiUsage').innerHTML=`<div class="analysis-usage"><span>오늘 <b>${num(usage.daily_used)} / ${num(usage.daily_limit)}회</b></span><span>이번 달 <b>${num(usage.monthly_used)} / ${num(usage.monthly_limit)}회</b></span></div><p>무료 정책 재확인 기한: ${esc(stamp(usage.free_confirmed_until))}</p>${usage.message?`<p>${esc(usage.message)}${usage.retry_at?` 다시 요청 가능한 시각: ${esc(stamp(usage.retry_at))}`:''}</p>`:''}`;
+      $('blogApiUsage').innerHTML=`<div class="analysis-usage"><span>오늘 <b>${num(usage.daily_used)} / ${num(usage.daily_limit)}회</b></span><span>이번 달 <b>${num(usage.monthly_used)} / ${num(usage.monthly_limit)}회</b></span></div><p>요금 정책 확인 안내일: ${esc(stamp(usage.free_confirmed_until))}</p>${usage.message?`<p>${esc(usage.message)}${usage.retry_at?` 다시 요청 가능한 시각: ${esc(stamp(usage.retry_at))}`:''}</p>`:''}`;
     }catch(e){if(g===epoch&&v===connectionVersion)$('blogApiUsage').textContent=e.message;}
   }
   async function saveConnection(action){
@@ -245,7 +268,7 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
       if(action==='save'){payload.clientId=$('blogApiClientId').value.trim();payload.clientSecret=$('blogApiClientSecret').value.trim();}
       const result=await adminRequest(payload);if(g!==epoch)return;
       $('blogApiForm').reset();
-      $('blogApiMessage').textContent=action==='pause'?'검색 점검을 일시 중지했습니다. 최근 글 수집은 계속됩니다.':action==='confirm'?(result.allowed?'무료 정책 확인을 갱신했습니다. 내 블로그 분석에서 필요할 때 검색 점검을 요청해 주세요.':result.message):'연결 정보를 저장했습니다. 내 블로그 분석에서 검색 노출 점검 버튼을 눌러 주세요.';
+      $('blogApiMessage').textContent=action==='pause'?'검색 점검을 일시 중지했습니다. 최근 글 수집은 계속됩니다.':action==='confirm'?(result.allowed?'요금 정책 확인을 기록했습니다. 30일 뒤 관리자에게 다시 안내합니다.':result.message):'연결 정보를 저장했습니다. 내 블로그 분석에서 검색 노출 점검 버튼을 눌러 주세요.';
       await connection(true);
     }catch(e){if(g===epoch)$('blogApiMessage').textContent=e.message;}
     finally{if(g===epoch)for(const id of ['blogApiSave','blogApiConfirm','blogApiPause'])$(id).disabled=false;}
@@ -253,5 +276,5 @@ export function createBlogAnalysis(client, getProfile = () => '', refreshProfile
   $('blogApiForm').addEventListener('submit',e=>{e.preventDefault();void saveConnection('save');});
   $('blogApiPause').addEventListener('click',()=>void saveConnection('pause'));
   $('blogApiConfirm').addEventListener('click',()=>void saveConnection('confirm'));
-  return {refresh(){invalidateDashboard();if(visible)return load(true);prefetchDashboard(true);},prefetchDashboard(force=false){prefetchDashboard(force);},setProfileRefreshStatus(text,error=false){const node=$('analysisProfileRefresh');clearTimeout(profileRefreshTimer);node.hidden=!text;node.textContent=text||'';node.className=error?'message error':'analysis-loading';if(text&&!error&&!text.includes('갱신하고 있습니다'))profileRefreshTimer=setTimeout(()=>{node.hidden=true;},8000);},setUser(next){if(user?.id===next?.id)return;clearTimeout(profileRefreshTimer);$('analysisProfileRefresh').hidden=true;retrying=false;$('analysisLoading').hidden=true;user=next;epoch++;version++;connectionVersion++;canManageApi=false;admin.hidden=true;for(const id of ['blogApiSetupIntro','blogApiForm','blogApiActions','blogApiMessage'])$(id).hidden=true;page=1;busy=false;refreshing=false;metricsBusy=false;metricsRequests.clear();clearTimeout(pollTimer);clearTimeout(filterTimer);invalidateDashboard();$('analysisContent').hidden=true;$('analysisQuery').value='';$('analysisFilter').value='';$('blogApiForm').reset();$('blogApiMessage').textContent='';$('blogApiSave').disabled=false;$('blogApiPause').disabled=false;$('blogApiConfirm').disabled=false;$('blogApiUsage').textContent='';message('');if(user){void connection();void refreshPosts();}},show(name){const wasVisible=visible;visible=name==='blogAnalysisView';if(visible)void load();else {clearTimeout(pollTimer);if(name==='strategyView'||name==='bloggerView')prefetchDashboard();}if(name==='catalogAdmin')void connection(true);}};
+  return {refresh(){invalidateDashboard();if(visible)return load(true);prefetchDashboard(true);},prefetchDashboard(force=false){prefetchDashboard(force);},setProfileRefreshStatus(text,error=false){const node=$('analysisProfileRefresh');clearTimeout(profileRefreshTimer);node.hidden=!text;node.textContent=text||'';node.className=error?'message error':'analysis-loading';if(text&&!error&&!text.includes('갱신하고 있습니다'))profileRefreshTimer=setTimeout(()=>{node.hidden=true;},8000);},setUser(next){if(user?.id===next?.id)return;clearReview();clearTimeout(profileRefreshTimer);$('analysisProfileRefresh').hidden=true;retrying=false;$('analysisLoading').hidden=true;user=next;epoch++;version++;connectionVersion++;canManageApi=false;admin.hidden=true;for(const id of ['blogApiSetupIntro','blogApiForm','blogApiActions','blogApiMessage'])$(id).hidden=true;page=1;busy=false;refreshing=false;metricsBusy=false;metricsRequests.clear();clearTimeout(pollTimer);clearTimeout(filterTimer);invalidateDashboard();$('analysisContent').hidden=true;$('analysisQuery').value='';$('analysisFilter').value='';$('blogApiForm').reset();$('blogApiMessage').textContent='';$('blogApiSave').disabled=false;$('blogApiPause').disabled=false;$('blogApiConfirm').disabled=false;$('blogApiUsage').textContent='';message('');if(user){void connection();void refreshPosts();}},show(name){const wasVisible=visible;visible=name==='blogAnalysisView';if(visible)void load();else {clearTimeout(pollTimer);if(name==='strategyView'||name==='bloggerView')prefetchDashboard();}if(name==='catalogAdmin')void connection(true);}};
 }
