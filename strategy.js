@@ -82,7 +82,7 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
     $('strategyVolumeNote').textContent=`검색량이 확인된 ${num(data.volume_covered)} / ${num(data.total)}개 키워드에서 미참여 후보를 찾습니다. 네이버 검색광고의 월 PC+모바일 검색량 기준입니다.`;
     $('strategyDemand').innerHTML=!data.complete?empty('참여 키워드를 끝까지 수집해야 미참여 후보를 정확히 구분할 수 있습니다.'):data.demand.length?table(['우선','키챌명','분야','참여자','월 검색량','추천 이유'],data.demand.map((row,i)=>`<tr><td><span class="priority-number">${i+1}</span></td><td>${keywordButton(row)}</td><td>${esc(row.field)}</td><td>${num(row.participant_count)}</td><td><strong>${volume(row)}</strong></td><td class="reason">미참여 · 확인된 검색량 상위${row.participant_count!==null?` · 참여자 ${num(row.participant_count)}명`:''}</td></tr>`).join('')):empty(data.volume_covered?'검색량이 확인된 미참여 후보가 아직 없습니다.':'월 검색량 수집을 기다리고 있습니다. 관리자 연결이 완료되면 실제 검색량으로 채워집니다.');
   }
-  async function refresh() {
+  async function refresh(force=true) {
     if(!profile||!user)return;
     const v=++version, id=profile.influencerId, hadData=!!data;
     const loading=$('strategyLoading');
@@ -104,7 +104,7 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
           }
         }
       }
-      const {data:response,error}=result || await client.rpc('keychallenge_strategy',params);
+      const {data:response,error}=result || await client.rpc('keyon_dashboard_recommendations',{...params,p_force:force});
       if(v!==version)return;if(error)throw error;
       loading.hidden=true;$('strategyContent').setAttribute('aria-busy','false');
       data=response;render();if(!data.locked)void opportunities.load(data.field);$('detailField').value=data.field;page=1;
@@ -157,7 +157,7 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
   });
   $('closeKeyword').addEventListener('click',()=>$('keywordDialog').close());
   $('strategyRetry').addEventListener('click',()=>window.location.reload());
-  $('strategyRefresh').addEventListener('click',refresh);$('strategyField').addEventListener('change',refresh);
+  $('strategyRefresh').addEventListener('click',()=>refresh());$('strategyField').addEventListener('change',()=>refresh(false));
   $('strategyDetails').addEventListener('toggle',()=>{if($('strategyDetails').open)void search();});
   const debounced=()=>{clearTimeout(timer);timer=setTimeout(()=>{page=1;void search();},300);};
   for(const id of ['detailQuery',...['p','r','c','v'].flatMap(k=>[`detail${k}min`,`detail${k}max`])])$(id).addEventListener('input',debounced);
@@ -201,7 +201,7 @@ export function createStrategy(client, {getInterest=()=>null}={}) {
       $('strategyField').innerHTML=options;$('detailField').innerHTML=options;
       $('strategyField').value=preferredField;$('detailField').value=preferredField;records.clear();
     }
-    await refresh();
+    await refresh(false);
   }};
 }
 
